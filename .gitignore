@@ -1,0 +1,67 @@
+# 비밀 정보 (API 키, KRX 계정) — 절대 커밋 금지
+.env
+.env.*
+!.env.example
+
+# 파이썬 가상환경 · 캐시
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# 빌드 산출물
+build/
+dist/
+*.egg-info/
+
+# 노트북 체크포인트
+.ipynb_checkpoints/
+
+# 외부 API 캐시 (DART 고유번호, KRX 종목 목록 — 실행 시 재생성)
+.cache/
+
+# 수집 결과 JSON (실행할 때마다 다시 생기는 데이터)
+prac_json/
+
+# 테스트 실행 결과 (pytest junit 출력)
+reports/
+
+# 생성된 리포트 결과물
+output/
+*.pdf
+!docs/*.pdf
+
+# 개인 메모 폴더
+잡/
+
+# 실험용 노트북
+lab/
+
+# Claude Code 설정·스킬
+.claude/
+
+# OS · 에디터
+.DS_Store
+.vscode/
+.idea/
+
+design.md
+prd.md
+function_spec/
+docs/
+
+# 평가 하네스: 실행마다 쌓이는 성적표, 뉴스·공시 응답 저장본
+evals/results/
+evals/snapshots/tools/
+
+# 발표·실험·개인 문서 (커밋 제외)
+발표자료/
+labo/
+ppt/
+1122수정.md
+기업분석리포트_개선사항_v2.md
+문제점.md

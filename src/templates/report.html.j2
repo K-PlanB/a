@@ -1,0 +1,187 @@
+{#- 리포트 0~8장 템플릿 (function_spec/리포트조립.md).
+    칸은 숫자 섹션이 정한 Cell.text, 서술은 .text 를 그대로 찍는다. 비면 N/A + 사유. -#}
+{%- macro cell(c) -%}
+  {%- if c.value is none -%}<span class="na">{{ c.text or "N/A" }}<small>{{ c.na_reason or "값 없음" }}</small></span>
+  {%- else -%}{{ c.text }}{%- endif -%}
+{%- endmacro -%}
+{%- macro head(no) -%}<h2><span class="no">{{ no }}</span>{{ titles[no] }}</h2>{%- endmacro -%}
+{%- macro lines(items) -%}<ol>{% for x in items %}<li>{{ x.text }}</li>{% endfor %}</ol>{%- endmacro -%}
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>{{ c.name }} 기업 리포트</title>
+<style>
+@page { size: A4; margin: 14mm 13mm 16mm; }
+:root { --ink:#1d2430; --sub:#5b6573; --line:#dfe3e8; --acc:#2f5d8a; --bg:#f5f7fa; }
+* { box-sizing: border-box; }
+body { font-family: "Apple SD Gothic Neo", "AppleGothic", sans-serif; color: var(--ink); font-size: 10pt; line-height: 1.55; margin: 0; background: #fff; }
+header { border-bottom: 3px solid var(--acc); padding-bottom: 8px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; }
+header h1 { margin: 0; font-size: 20pt; letter-spacing: -0.5px; }
+header h1 small { font-size: 11pt; color: var(--sub); font-weight: 400; }
+header .meta { color: var(--sub); font-size: 9pt; text-align: right; }
+/* 쪽 나눔 규칙
+   - 장은 쪽 안에서 나누지 않는다: 남은 자리에 다 안 들어가면 장 통째로 다음 쪽에서 시작
+     (앞 쪽 아래는 비어도 된다. 장 사이 간격은 margin-bottom 그대로)
+   - 예외: 한 장이 한 쪽보다 길면 render_pdf 가 높이를 재서 long 을 붙인다 → 그 장만 잘려도 된다
+   - 잘릴 때도: 장 제목은 내용과 붙이고, 표 한 줄·묶음은 나누지 않고, 표 머리는 다음 쪽에 반복 */
+section { margin-bottom: 16px; break-inside: avoid; }
+h2, h3 { break-after: avoid; }
+tr, .blk { break-inside: avoid; }
+tbody.grp { break-inside: avoid; }
+/* 장 안 묶음(.blk·tbody.grp)도 한 쪽보다 길면 long → 잘려도 된다 (같은 규칙) */
+section.long, .blk.long, tbody.grp.long { break-inside: auto; }
+thead { display: table-header-group; }
+h2 { font-size: 12.5pt; margin: 0 0 8px; padding-left: 8px; border-left: 4px solid var(--acc); }
+h2 .no { color: var(--acc); margin-right: 6px; }
+h3 { font-size: 10.5pt; margin: 10px 0 4px; }
+h3.pos { color: #1e7a4f; } h3.neg { color: #b03a2e; }
+.basis, .unit { color: var(--sub); font-size: 8.5pt; margin: 0 0 6px; }
+.unit { text-align: right; }
+.sum { display: flex; gap: 10px; padding: 7px 10px; background: var(--bg); border-radius: 6px; margin-bottom: 5px; }
+.sum b { color: var(--acc); min-width: 30px; }
+.grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.grid.g4 { grid-template-columns: repeat(4, 1fr); }
+.card { border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; }
+.card .lbl { color: var(--sub); font-size: 8.5pt; }
+.card .val { font-size: 11.5pt; font-weight: 700; font-variant-numeric: tabular-nums; }
+.card > small { color: var(--sub); font-size: 7.5pt; }
+ol { margin: 0; padding-left: 20px; } li { margin-bottom: 3px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.chart { width: 100%; }
+table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+th, td { border-bottom: 1px solid var(--line); padding: 4px 6px; }
+table.num td { text-align: right; font-variant-numeric: tabular-nums; }
+table.num th { text-align: left; font-weight: 600; background: #fafbfc; }
+table.num tr:first-child th { text-align: right; background: var(--bg); }
+table.num tr:first-child th:first-child { text-align: left; }
+table.fs tr.grp th { background: #eef2f7; color: var(--acc); text-align: left; }
+table.disc th { background: var(--bg); text-align: left; }
+table.disc td.d, table.disc td.s { white-space: nowrap; color: var(--sub); }
+a { color: var(--acc); text-decoration: none; }
+.na { color: #9aa3ad; font-weight: 400; }
+.na small { display: block; font-size: 7pt; }
+p.na { margin: 0; }
+ul { margin: 0; padding-left: 18px; font-size: 8.5pt; }
+.disc-note { margin-top: 10px; padding: 8px 10px; background: var(--bg); font-size: 8pt; color: var(--sub); border-radius: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>{{ c.name }} <small>{{ c.ticker }}</small></h1>
+  <div class="meta">서술 기준 {{ narrative_basis or "N/A" }}<br>시세 기준일 {{ ns.section1.base_date or "N/A" }} · 생성 {{ generated_at.strftime("%Y-%m-%d %H:%M") }}</div>
+</header>
+
+<section id="s0">{{ head(0) }}
+{%- if na.s0 %}<p class="na">{{ na.s0 }}</p>
+{%- else %}
+  {%- for name, line in [("실적", summary.performance), ("흐름", summary.trend), ("쟁점", summary.issue)] %}
+  <div class="sum"><b>{{ name }}</b><span>{{ line.text }}</span></div>
+  {%- endfor %}
+{%- endif %}
+</section>
+
+<section id="s1">{{ head(1) }}
+{%- set s1 = ns.section1 %}
+<p class="basis">{{ (s1.base_date ~ " 종가 기준") if s1.base_date else s1_na }}{% if s1.fiscal_year %} · EPS·BPS는 FY{{ s1.fiscal_year }} 결산{% endif %} · KRX</p>
+<div class="grid">
+{%- for name, c1 in s1.cards.items() %}
+  <div class="card"><div class="lbl">{{ name }}</div><div class="val">{{ cell(c1) }}</div>
+  {%- if name == "52주 최고" and s1.high_52w_date %}<small>{{ s1.high_52w_date }}</small>{% endif %}
+  {%- if name == "52주 최저" and s1.low_52w_date %}<small>{{ s1.low_52w_date }}</small>{% endif %}
+  {%- if name in fiscal_cards and s1.fiscal_year %}<small>FY{{ s1.fiscal_year }} 결산</small>{% endif %}</div>
+{%- endfor %}
+</div>
+</section>
+
+<section id="s2">{{ head(2) }}
+{%- set s2 = ns.section2 %}
+<p class="basis">{{ s2.period_label or s2_na }}{% if s2.fs_label %} · {{ s2.fs_label }}{% endif %} · DART</p>
+<div class="grid g4">
+{%- for name, c2 in [("매출액", s2.revenue), ("영업이익", s2.operating_income), ("지배주주순이익", s2.net_income_owners), ("영업이익률", s2.operating_margin)] %}
+  <div class="card"><div class="lbl">{{ name }}</div><div class="val">{{ cell(c2) }}</div></div>
+{%- endfor %}
+</div>
+</section>
+
+<section id="s3">{{ head(3) }}
+{%- if na.s3 %}<p class="na">{{ na.s3 }}</p>{% else %}{{ lines(sections.news_summary) }}{% endif %}
+</section>
+
+<section id="s4">{{ head(4) }}
+{%- if na.s4 %}<p class="na">{{ na.s4 }}</p>
+{%- else %}
+<div class="two">
+  <div><h3 class="pos">투자 포인트</h3>{{ lines(sections.investment_points) }}</div>
+  <div><h3 class="neg">리스크</h3>{{ lines(sections.risks) }}</div>
+</div>
+{%- endif %}
+</section>
+
+<section id="s5">{{ head(5) }}
+{%- set rows = ns.section5.quarters %}
+{%- if not rows %}<p class="na">{{ s5_na }}</p>
+{%- else %}
+{%- if chart %}<img class="chart" alt="8분기 매출액·영업이익·영업이익률 차트" src="data:image/png;base64,{{ chart }}">{% else %}<p class="na">N/A (차트 생성 실패)</p>{% endif %}
+<p class="unit">{% if ns.section5.fs_label %}{{ ns.section5.fs_label }} 기준 · {% endif %}단위: 억원, %</p>
+<table class="num">
+  <tr><th></th>{% for r in rows %}<th>{{ r.label }}</th>{% endfor %}</tr>
+  {%- for name, attr in [("매출액", "revenue"), ("영업이익", "operating_income"), ("영업이익률(%)", "operating_margin")] %}
+  <tr><th>{{ name }}</th>{% for r in rows %}<td>{{ cell(r[attr]) }}</td>{% endfor %}</tr>
+  {%- endfor %}
+</table>
+{%- endif %}
+</section>
+
+<section id="s6">{{ head(6) }}
+{%- set s6 = ns.section6 %}
+{%- if not s6.years %}<p class="na">{{ s6_na }}</p>
+{%- else %}
+<p class="unit">{{ s6.fs_label }} 기준 · 단위: 억원</p>
+<table class="num fs">
+  <thead><tr><th>항목</th>{% for y in s6.years %}<th>{{ y }}</th>{% endfor %}</tr></thead>
+  {%- for title, group in [("손익계산서", s6.income), ("재무상태표", s6.balance), ("현금흐름표", s6.cash_flow)] %}
+  <tbody class="grp">
+  <tr class="grp"><th colspan="{{ s6.years | length + 1 }}">{{ title }}</th></tr>
+    {%- for name, cells in group.items() %}
+  <tr><th>{{ name }}</th>{% for c6 in cells %}<td>{{ cell(c6) }}</td>{% endfor %}</tr>
+    {%- endfor %}
+  </tbody>
+  {%- endfor %}
+</table>
+{%- endif %}
+</section>
+
+<section id="s7">{{ head(7) }}
+{%- set s7 = ns.section7 %}
+{%- if not s7.items %}<p class="na">N/A ({{ s7.na_reason or "공시 없음" }})</p>
+{%- else %}
+<table class="disc">
+  <thead><tr><th>날짜</th><th>공시명</th><th>요약</th></tr></thead>
+  {%- for d in s7.items %}
+  <tr><td class="d">{{ d.date }}</td><td><a href="{{ d.url }}">{{ d.title }}</a></td><td class="s">{{ d.summary }}</td></tr>
+  {%- endfor %}
+</table>
+{%- endif %}
+</section>
+
+<section id="s8">{{ head(8) }}
+<div class="blk">
+<h3>수집 출처</h3>
+<ul>{% for s in collection %}<li>{{ s }}</li>{% endfor %}</ul>
+</div>
+<div class="blk">
+<h3>리서치 출처</h3>
+<ul>
+{%- for s in research %}
+  <li>[{{ s.type }}] {% if s.url %}<a href="{{ s.url }}">{{ s.title }}</a>{% else %}{{ s.title }}{% endif %}
+  {%- if s.date %} · {{ s.date }}{% endif %}{% if s.rcept_no %} · 접수번호 {{ s.rcept_no }}{% endif %}</li>
+{%- else %}
+  <li>없음</li>
+{%- endfor %}
+</ul>
+</div>
+<p class="disc-note">{{ disclaimer }}</p>
+</section>
+</body>
+</html>

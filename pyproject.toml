@@ -1,0 +1,31 @@
+[project]
+name = "report-ai"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "jinja2>=3.1.6",
+  "langchain-anthropic>=1.7.10",
+  "langchain-openai>=1.8.1",
+  "langgraph>=1.2.22",
+  "matplotlib>=3.11.2",
+  "pandas",
+  "playwright>=1.65.2",
+  "pydantic>=2",
+  "pykrx>=1.2.9",
+  "python-dotenv",
+]
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+  "spec(item): 이 테스트가 검증하는 스펙 항목",
+  "integration: 실제 외부 API를 호출하는 테스트",
+]
